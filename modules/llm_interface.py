@@ -93,7 +93,7 @@ class LLMInterface:
         url = "https://integrate.api.nvidia.com/v1/chat/completions"
         headers = {"Authorization": f"Bearer {self.nim_key}", "Content-Type": "application/json"}
         payload = {
-            "model": "openai/gpt-oss-120b",
+            "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",  # 2026-11-27 gpt-oss EOL 대체
             "messages": messages,
             "max_tokens": max_tokens
         }

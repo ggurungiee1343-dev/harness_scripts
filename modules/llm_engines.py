@@ -127,6 +127,12 @@ def _cb_record_success(engine_key: str):
 
 
 # ── 개별 엔진 호출 ─────────────────────────────────────────
+NVIDIA_CHAT_MODELS = [
+    ("nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super 120B"),
+    ("minimaxai/minimax-m3.1-flash", "MiniMax M3.1 Flash"),
+]
+
+
 async def _call_nvidia(messages):
     """GPT OSS 20B (NVIDIA API) 직접 호출
     2026-09-22: 기존 openai/gpt-oss-120b가 2026-09-03 NVIDIA 측에서 end-of-life(HTTP 410
@@ -136,11 +142,22 @@ async def _call_nvidia(messages):
     loop = asyncio.get_running_loop()
     if not nvidia_client:
         raise Exception("NVIDIA 클라이언트 미초기화")
-    print("🚀 [Engine] GPT OSS 20B (NVIDIA) 호출 중...")
-    response = await asyncio.wait_for(loop.run_in_executor(None, lambda: nvidia_client.chat.completions.create(
-        model="openai/gpt-oss-20b", messages=messages, temperature=0.7, max_tokens=2000
-    )), timeout=60)
-    return response.choices[0].message.content, "GPT OSS 20B"
+    # 2026-11-27: openai/gpt-oss-20b도 2026-11-18 EOL(410). 실측(정상 응답·한국어 품질) 후
+    # nemotron-3.5-super(8초) → minimax-m3.1-flash(44초) 순서로 교체. 빈 응답이면 다음 모델로.
+    errs = []
+    for mid, label in NVIDIA_CHAT_MODELS:
+        print(f"🚀 [Engine] {label} (NVIDIA) 호출 중...")
+        try:
+            response = await asyncio.wait_for(loop.run_in_executor(None, lambda: nvidia_client.chat.completions.create(
+                model=mid, messages=messages, temperature=0.7, max_tokens=2000
+            )), timeout=90)
+            content = (response.choices[0].message.content or "").strip()
+            if content:
+                return content, label
+            errs.append(f"{label}: 빈 응답")
+        except Exception as e:
+            errs.append(f"{label}: {str(e)[:80]}")
+    raise Exception("NVIDIA 모델 전부 실패 — " + " | ".join(errs))
 
 
 async def _call_local(messages):

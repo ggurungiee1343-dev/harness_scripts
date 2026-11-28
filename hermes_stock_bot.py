@@ -65,12 +65,18 @@ def _call_gpt_oss(chat_id: int, prompt: str) -> str:
         {'role': 'user', 'content': prompt}
     ]
     try:
-        resp = _nvidia_client.chat.completions.create(
-            model='openai/gpt-oss-20b',
-            messages=messages,
-            temperature=0.7,
-            max_tokens=2048,  # 추론 토큰 여유 확보 (적으면 content 빈값)
-        )
+        # 2026-11-27: gpt-oss-20b EOL(2026-11-18, 410) → nemotron-3.5-super, 실패 시 minimax-m3.1-flash
+        resp = None
+        for _mid in ('nvidia/nemotron-3.5-super-vl-120b-a12b', 'minimaxai/minimax-m3.1-flash'):
+            try:
+                resp = _nvidia_client.chat.completions.create(
+                    model=_mid, messages=messages, temperature=0.7, max_tokens=2048)
+                if (resp.choices[0].message.content or '').strip():
+                    break
+            except Exception as _e:
+                logger.warning(f'[NVIDIA] {_mid} 실패: {_e}')
+        if resp is None:
+            return '⚠️ NVIDIA 모델 호출이 모두 실패했습니다.'
         msg = resp.choices[0].message
         answer = (msg.content or '').strip()
         if not answer:  # 추론에 토큰 다 쓰면 reasoning 폴백
